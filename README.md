@@ -37,3 +37,10 @@ Write the following in terminal to launch the API:
 
 uvicorn main:app --reload
 
+## Add the file endpoints and CRUD 
+For the Attendees, Events, Bookings and Venues, add the endpoints with Post, Get, Put and Delete for each
+
+## Testing
+All the endpoints for each collection were tested in Postman.
+The FastAPI in the browser gave all the CRUD endpoints a success code of 200.
+

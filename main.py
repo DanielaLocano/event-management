@@ -7,6 +7,7 @@ from datetime import datetime
 from dotenv import load_dotenv 
 import motor.motor_asyncio 
 import io 
+from bson import ObjectId # this was added to convert MongoDB ObjectId to string 
  
 # Load environment variables from .env file 
 load_dotenv() 
@@ -16,8 +17,22 @@ app = FastAPI()
  
 # Connect to MongoDB Atlas 
 client = motor.motor_asyncio.AsyncIOMotorClient(MONGO_URI) 
-db = client.event_management_db 
- 
+db = client.test 
+
+# This function takes a MongoDB document and converts it into a format that can be returned as JSON
+# It converts the ObjectId type of the _id field into a string
+def convert_to_string(doc):
+    """Convert a single MongoDB document to a JSON-safe dict with string _id"""
+    if doc is None:
+        return None
+    data = {}
+    for key, value in doc.items():
+        if isinstance(value, ObjectId):
+            data[key] = str(value)
+        else:
+            data[key] = value
+    return data
+
 # Data Models 
 class Event(BaseModel): 
     name: str 
@@ -42,20 +57,219 @@ class Booking(BaseModel):
     ticket_type: str 
     quantity: int 
  
-# Event Endpoints 
-@app.post("/events") 
-async def create_event(event: Event): 
+# Event Endpoints
+# Create an Event
+# This creates a new event in the MongoDB database, in the collection called "events"
+# It takes the event data in the request body
+@app.post("/events")
+async def create_event(event: Event):
     event_doc = event.dict() 
-    result = await db.events.insert_one(event_doc) 
-    return {"message": "Event created", "id": str(result.inserted_id)} 
- 
-@app.get("/events") 
-async def get_events(): 
-    events = await db.events.find().to_list(100) 
-    for event in events: 
-        event["_id"] = str(event["_id"]) 
-    return events 
- 
+    result = await db.events.insert_one(event_doc) # Insert the new event into MongoDB in the "events" collection
+
+    # MongoDB auto-generates the id for the new event and it is inserted to the response returned 
+    event_doc["_id"] = result.inserted_id
+
+    # Return the id of the new event created and convert it to string
+    return {
+        "message": "Event created", 
+        "event": convert_to_string(event_doc)
+    }
+
+# Get Events
+# This endpoint retreives all the events in the databse stored inside the "events" collection
+# It returns a list of the events found
+@app.get("/events")
+async def get_events():
+    # Iterates over all the events in the "events" collection
+    cursor = db.events.find()
+    events_raw = await cursor.to_list(length=100)
+    
+    # Convert each event's _id from ObjectId to string to make it compatible with JSON
+    events = [convert_to_string(event) for event in events_raw]
+    
+    # Return the list of events
+    return {"events": events}
+
+# Update Events
+#This endpoint updates an existing event in the "events" collection by its MongoDB _id
+# The _id is passed in the URL path to update the specified event
+#The updated event data is passed in the request body
+@app.put("/events/{event_id}")
+async def update_event(event_id: str, event: Event):
+    event_doc = event.dict()
+
+    # Update the event in the database according to the passed _id in the URL path
+    result = await db.events.update_one(
+        {"_id": ObjectId(event_id)},
+        {"$set": event_doc}
+    )
+    # Check if the event was found and updated
+    if result.matched_count == 1:
+        # Retrieve the updated event from the database
+        updated_event = await db.events.find_one({"_id": ObjectId(event_id)})
+
+        #Return this message with the _id converted to string of the updated event
+        return {
+            "message": "Event updated", 
+            "event": convert_to_string(updated_event)
+        }
+    else:
+        #If no event with the provided _id in the URL was found, return a not found error
+        raise HTTPException(status_code=404, detail="Event not found")
+
+# Delete Event
+# This endpoint deletes an existing event in the "events" collection by passign the _id in the URL path
+@app.delete("/events/{event_id}")
+async def delete_event(event_id: str):
+    # Delete the event from the database with the given _id
+    result = await db.events.delete_one({"_id": ObjectId(event_id)})
+    if result.deleted_count == 1:
+        return {"message": "Event deleted"}
+    else:
+        raise HTTPException(status_code=404, detail="Event not found") #Return a not found error if the event wasn't found
+
+# Attendee Endpoints
+# Create Attendee
+# This creates a new attendee in the MongoDB database, in the collection called "attendees"
+# It takes the attendee data in the request body
+@app.post("/attendees")
+async def create_attendee(attendee: Attendee):
+    attendee_doc = attendee.dict()
+    result = await db.attendees.insert_one(attendee_doc)
+    attendee_doc["_id"] = result.inserted_id
+    return {"message": "Attendee created", "attendee": convert_to_string(attendee_doc)}
+
+#Get Attendees
+# This endpoint retreives all the attendees in the databse stored inside the "attendees" collection
+# It returns a list of the attendees found
+@app.get("/attendees")
+async def get_attendees():
+    cursor = db.attendees.find()
+    attendees_raw = await cursor.to_list(length=100)
+    attendees = [convert_to_string(attendee) for attendee in attendees_raw]
+    return {"attendees": attendees}
+
+# Delete Attendee
+# This endpoint deletes an existing attendee in the "attendees" collection by passing the _id in the URL path
+@app.delete("/attendees/{attendee_id}")
+async def delete_attendee(attendee_id: str):
+    result = await db.attendees.delete_one({"_id": ObjectId(attendee_id)})
+    if result.deleted_count == 1:
+        return {"message": "Attendee deleted"}
+    else:
+        raise HTTPException(status_code=404, detail="Attendee not found")
+
+# Update Attendee
+# This endpoint updates an existing attendee in the "attendees" collection by its MongoDB _id
+# The _id is passed in the URL path to update the specified attendee
+@app.put("/attendees/{attendee_id}")
+async def update_attendee(attendee_id: str, attendee: Attendee):
+    attendee_doc = attendee.dict()
+    result = await db.attendees.update_one(
+        {"_id": ObjectId(attendee_id)},
+        {"$set": attendee_doc}
+    )
+    if result.matched_count == 1:
+        updated_attendee = await db.attendees.find_one({"_id": ObjectId(attendee_id)})
+        return {"message": "Attendee updated", "attendee": convert_to_string(updated_attendee)}
+    else:
+        raise HTTPException(status_code=404, detail="Attendee not found")
+
+
+# Create Venue
+# This creates a new venue in the MongoDB database, in the collection called "venues"
+# It takes the venue data in the request body
+@app.post("/venues")
+async def create_venue(venue: Venue):
+    venue_doc = venue.dict()
+    result = await db.venues.insert_one(venue_doc)
+    venue_doc["_id"] = result.inserted_id
+    return {"message": "Venue created", "venue": convert_to_string(venue_doc)}
+
+# Get Venues
+# This endpoint retreives all the venues in the databse stored inside the "venues" collection
+# It returns a list of the venues found
+@app.get("/venues")
+async def get_venues():
+    cursor = db.venues.find()
+    venues_raw = await cursor.to_list(length=100)
+    venues = [convert_to_string(venue) for venue in venues_raw]
+    return {"venues": venues}
+
+# Update Venue
+# This endpoint updates an existing venue in the "venues" collection by its MongoDB _id
+# The _id is passed in the URL path to update the specified venue
+@app.put("/venues/{venue_id}")  
+async def update_venue(venue_id: str, venue: Venue):
+    venue_doc = venue.dict()
+    result = await db.venues.update_one(
+        {"_id": ObjectId(venue_id)},
+        {"$set": venue_doc}
+    )
+    if result.matched_count == 1:
+        updated_venue = await db.venues.find_one({"_id": ObjectId(venue_id)})
+        return {"message": "Venue updated", "venue": convert_to_string(updated_venue)}
+    else:
+        raise HTTPException(status_code=404, detail="Venue not found")
+
+# Delete Venue
+# This endpoint deletes an existing venue in the "venues" collection by passing the _id in the URL path
+@app.delete("/venues/{venue_id}")
+async def delete_venue(venue_id: str):
+    result = await db.venues.delete_one({"_id": ObjectId(venue_id)})
+    if result.deleted_count == 1:
+        return {"message": "Venue deleted"}
+    else:
+        raise HTTPException(status_code=404, detail="Venue not found")
+
+# Booking Endpoints
+# Create Booking
+# This creates a new booking in the MongoDB database, in the collection called "bookings"
+# It takes the booking data in the request body
+@app.post("/bookings")
+async def create_booking(booking: Booking):
+    booking_doc = booking.dict()
+    result = await db.bookings.insert_one(booking_doc)
+    booking_doc["_id"] = result.inserted_id
+    return {"message": "Booking created", "booking": convert_to_string(booking_doc)}
+
+# Get Bookings
+# This endpoint retreives all the bookings in the databse stored inside the "bookings" collection
+# It returns a list of the bookings found
+@app.get("/bookings")
+async def get_bookings():
+    cursor = db.bookings.find()
+    bookings_raw = await cursor.to_list(length=100)
+    bookings = [convert_to_string(booking) for booking in bookings_raw]
+    return {"bookings": bookings}
+
+# Put Booking
+# This endpoint updates an existing booking in the "bookings" collection by its MongoDB _id
+# The _id is passed in the URL path to update the specified booking
+@app.put("/bookings/{booking_id}")
+async def update_booking(booking_id: str, booking: Booking):
+    booking_doc = booking.dict()
+    result = await db.bookings.update_one(
+        {"_id": ObjectId(booking_id)},
+        {"$set": booking_doc}
+    )
+    if result.matched_count == 1:
+        updated_booking = await db.bookings.find_one({"_id": ObjectId(booking_id)})
+        return {"message": "Booking updated", "booking": convert_to_string(updated_booking)}
+    else:
+        raise HTTPException(status_code=404, detail="Booking not found")
+
+# Delete Booking
+#  This endpoint deletes an existing booking in the "bookings" collection by passing the _id in the URL path
+@app.delete("/bookings/{booking_id}")
+async def delete_booking(booking_id: str):
+    result = await db.bookings.delete_one({"_id": ObjectId(booking_id)})
+    if result.deleted_count == 1:
+        return {"message": "Booking deleted"}
+    else:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    
+
 # Upload Event Poster (Image) 
 @app.post("/upload_event_poster/{event_id}") 
 async def upload_event_poster(event_id: str, file: UploadFile = File(...)): 
