@@ -271,6 +271,9 @@ async def delete_booking(booking_id: str):
     
 
 # Upload Event Poster (Image) 
+# This endpoint uploads an image for a specific event by providing the event_id in the URL path
+# The image file is sent in the request body as form data and was uploaded from the device
+# It stores the image in the "multimedia_files" collection in MongoDB and associates it with the given event_id
 @app.post("/upload_event_poster/{event_id}") 
 async def upload_event_poster(event_id: str, file: UploadFile = File(...)): 
     content = await file.read() 
@@ -281,5 +284,70 @@ async def upload_event_poster(event_id: str, file: UploadFile = File(...)):
         "content": content, 
         "uploaded_at": datetime.utcnow() 
     } 
-    result = await db.event_posters.insert_one(poster_doc) 
+    result = await db.multimedia_files.insert_one(poster_doc) 
     return {"message": "Event poster uploaded", "id": str(result.inserted_id)}
+
+# Display Event Poster
+# This retreives and displays an event image by its id passed in the URL path
+# The binary file is streamed back to the user
+# StreamingResponse prevents loading the whole image into memory at once
+@app.get("/get_event_poster/{poster_id}") 
+async def get_event_poster(poster_id: str): 
+    poster_doc = await db.multimedia_files.find_one({"_id": ObjectId(poster_id)}) 
+    if poster_doc is None: 
+        raise HTTPException(status_code=404, detail="Event poster not found")   
+    return StreamingResponse(io.BytesIO(poster_doc["content"]), media_type=poster_doc["content_type"])
+
+# Upload Video
+# This endpoint uploads a promotional video for a specific event by providing the event_id in the URL path
+# The video file is sent in the request body as form data
+# The video is stored as binary data in the MongoDB multimedia_files collection
+@app.post("/upload_promo_video/{event_id}") 
+async def upload_promo_video(event_id: str, file: UploadFile = File(...)): 
+    content = await file.read() 
+    video_doc = { 
+        "event_id": event_id, 
+        "filename": file.filename, 
+        "content_type": file.content_type, 
+        "content": content, 
+        "uploaded_at": datetime.utcnow() 
+    } 
+    result = await db.multimedia_files.insert_one(video_doc) 
+    return {"message": "Event video uploaded", "id": str(result.inserted_id)}
+
+# Display Video
+# This retrieves the video by using streaming response to stream the video back to the user
+# The video id is passed in the URL path
+# StreamingResponse prevents loading the whole video into memory at once and video can be played
+@app.get("/get_promo_video/{video_id}") 
+async def get_promo_video(video_id: str): 
+    video_doc = await db.multimedia_files.find_one({"_id": ObjectId(video_id)}) 
+    if video_doc is None: 
+        raise HTTPException(status_code=404, detail="Event video not found")
+    return StreamingResponse(io.BytesIO(video_doc["content"]), media_type=video_doc["content_type"])
+
+# Upload Venue Image
+# This endpoint uploads an image for a venue by providing its id in the URL path
+# The image is uploaded as binary data
+@app.post("/upload_venue_photo/{venue_id}")
+async def upload_venue_photo(venue_id: str, file: UploadFile = File(...)):
+    content = await file.read()
+    image_doc = {
+        "venue_id": venue_id,
+        "filename": file.filename,
+        "content_type": file.content_type,
+        "content": content,
+        "uploaded_at": datetime.utcnow()
+    }
+    result = await db.multimedia_files.insert_one(image_doc)
+    return {"message": "Venue image uploaded", "id": str(result.inserted_id)}
+
+# Display Venue Image
+# This endpoint retreives the image by the id passed in the URL path
+# It streams the image bytes back to the user
+@app.get("/get_venue_photo/{image_id}")
+async def get_venue_photo(image_id: str):
+    image_doc = await db.multimedia_files.find_one({"_id": ObjectId(image_id)})
+    if image_doc is None:
+        raise HTTPException(status_code=404, detail="Venue image not found")
+    return StreamingResponse(io.BytesIO(image_doc["content"]), media_type=image_doc["content_type"])

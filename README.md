@@ -44,3 +44,8 @@ For the Attendees, Events, Bookings and Venues, add the endpoints with Post, Get
 All the endpoints for each collection were tested in Postman.
 The FastAPI in the browser gave all the CRUD endpoints a success code of 200.
 
+## Uploading and Retrieval of Mutimedia Files
+The images and videos were uploaded using the POST endpoint and upload them as binary data
+They were retreived using the GET endpoint to stream the video and image back to the user
+
+These endpoints were tested in Postman by uploading the files (images and video) from the device
