@@ -8,10 +8,11 @@ from dotenv import load_dotenv
 import motor.motor_asyncio 
 import io 
 from bson import ObjectId # this was added to convert MongoDB ObjectId to string 
+import re # for input sanitization
  
 # Load environment variables from .env file 
 load_dotenv() 
-MONGO_URI = os.getenv("MONGO_URI")
+MONGO_URI = os.getenv("MONGO_URI") # MongoDB connection string from the .env file
  
 app = FastAPI() 
  
@@ -32,6 +33,15 @@ def convert_to_string(doc):
         else:
             data[key] = value
     return data
+
+# This function sanitizes string inputs to prevent SQL injection
+# It makes a pattern that allows only alphanumeric characters 
+def sanitize_string(input_string):
+    pattern = re.compile(r'^[a-zA-Z0-9 ]+$')
+    if pattern.fullmatch(input_string):
+        return input_string
+    else:
+        raise ValueError("Invalid characters in the input")
 
 # Data Models 
 class Event(BaseModel): 
@@ -64,6 +74,10 @@ class Booking(BaseModel):
 @app.post("/events")
 async def create_event(event: Event):
     event_doc = event.dict() 
+
+    #Sanitize the name field
+    event_doc["name"] = sanitize_string(event_doc["name"])
+
     result = await db.events.insert_one(event_doc) # Insert the new event into MongoDB in the "events" collection
 
     # MongoDB auto-generates the id for the new event and it is inserted to the response returned 
@@ -106,7 +120,7 @@ async def update_event(event_id: str, event: Event):
     # Check if the event was found and updated
     if result.matched_count == 1:
         # Retrieve the updated event from the database
-        updated_event = await db.events.find_one({"_id": ObjectId(event_id)})
+        updated_event = await db.events.find_one({"_id": ObjectId(event_id)}) #The "_id" ensures that the id is in the right format
 
         #Return this message with the _id converted to string of the updated event
         return {
@@ -135,6 +149,8 @@ async def delete_event(event_id: str):
 @app.post("/attendees")
 async def create_attendee(attendee: Attendee):
     attendee_doc = attendee.dict()
+    #Sanitize the name field
+    attendee_doc["name"] = sanitize_string(attendee_doc["name"])
     result = await db.attendees.insert_one(attendee_doc)
     attendee_doc["_id"] = result.inserted_id
     return {"message": "Attendee created", "attendee": convert_to_string(attendee_doc)}
@@ -182,6 +198,10 @@ async def update_attendee(attendee_id: str, attendee: Attendee):
 @app.post("/venues")
 async def create_venue(venue: Venue):
     venue_doc = venue.dict()
+
+    #Sanitize the name field
+    venue_doc["name"] = sanitize_string(venue_doc["name"])
+
     result = await db.venues.insert_one(venue_doc)
     venue_doc["_id"] = result.inserted_id
     return {"message": "Venue created", "venue": convert_to_string(venue_doc)}
@@ -229,6 +249,9 @@ async def delete_venue(venue_id: str):
 @app.post("/bookings")
 async def create_booking(booking: Booking):
     booking_doc = booking.dict()
+
+    #Sanitize the ticket type field
+    booking_doc["ticket_type"] = sanitize_string(booking_doc["ticket_type"])
     result = await db.bookings.insert_one(booking_doc)
     booking_doc["_id"] = result.inserted_id
     return {"message": "Booking created", "booking": convert_to_string(booking_doc)}

@@ -49,3 +49,7 @@ The images and videos were uploaded using the POST endpoint and upload them as b
 They were retreived using the GET endpoint to stream the video and image back to the user
 
 These endpoints were tested in Postman by uploading the files (images and video) from the device
+
+## Preventing SQL Injection
+A function was created to sanitize the inputs by only allowing alphanumeric values.
+This was added to the name fields in the post endpoints.
